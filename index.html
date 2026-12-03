@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Новогодний аукцион: дуэль</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#0d1430;--bg2:#1a2750;--gold:#f2c35b;--ice:#9fd8ff;--snow:#f4f8ff;--red:#ff6b6b;--green:#6be3a0;--blue:#5aa9ff}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--snow);
+background:radial-gradient(ellipse at 50% 0%,var(--bg2),var(--bg) 70%);overflow-x:hidden;
+padding:env(safe-area-inset-top,0) 14px env(safe-area-inset-bottom,0)}
+.snow{position:fixed;inset:0;pointer-events:none;z-index:0}
+.snow i{position:absolute;top:-10px;color:#fff;opacity:.7;animation:fall linear infinite}
+@keyframes fall{to{transform:translateY(105vh)}}
+main{position:relative;z-index:1;max-width:480px;margin:0 auto;padding:18px 0}
+h1{font-size:22px;text-align:center;color:var(--gold);letter-spacing:.3px}
+p.sub{text-align:center;color:var(--ice);font-size:14px;margin:6px 0 18px}
+.cards{display:grid;gap:12px}
+.card{background:rgba(255,255,255,.06);border:1px solid rgba(159,216,255,.25);border-radius:16px;
+padding:14px;display:flex;gap:14px;align-items:center;cursor:pointer;text-align:left;color:inherit;font:inherit;width:100%}
+.card:active{background:rgba(242,195,91,.15);border-color:var(--gold)}
+.card .face{font-size:52px;line-height:1}
+.card b{font-size:17px}
+.card small{display:block;color:var(--ice);margin-top:4px;line-height:1.5}
+.hide{display:none!important}
+.arena{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}
+.f .name{font-size:13px;text-align:center;margin-bottom:6px;min-height:18px}
+.bar{height:10px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden;margin:3px 0}
+.bar>div{height:100%;transition:width .4s}
+.hp>div{background:linear-gradient(90deg,#ff6b6b,#ffa36b)}
+.st>div{background:linear-gradient(90deg,#4aa0ff,#9fd8ff)}
+.num{font-size:11px;color:var(--ice);margin-bottom:2px}
+.stage{position:relative;height:210px;margin:8px 0;border-radius:18px;overflow:hidden;
+background:linear-gradient(#142048,#1d2c5e 60%,#e8f1ff 60%,#cfe3ff);
+border:1px solid rgba(159,216,255,.3);display:flex;justify-content:space-around;align-items:flex-end;padding-bottom:26px}
+.hero{font-size:84px;line-height:1;position:relative;transition:transform .18s;filter:drop-shadow(0 6px 6px rgba(0,0,0,.35))}
+.hero.flip{transform:scaleX(-1)}
+.hero.lunge-r{transform:translateX(70px) scale(1.1)}
+.hero.lunge-l{transform:scaleX(-1) translateX(70px) scale(1.1)}
+.hero.hit{animation:shake .25s}
+.hero.dead{transform:rotate(80deg) translateY(20px);opacity:.5;transition:all .6s}
+@keyframes shake{25%{translate:-6px 0}75%{translate:6px 0}}
+.pop{position:absolute;top:-8px;left:50%;font-weight:800;font-size:24px;color:var(--red);
+text-shadow:0 2px 0 #fff3;animation:pop .9s forwards;pointer-events:none;white-space:nowrap}
+.pop.crit{color:var(--gold);font-size:30px}
+.pop.miss{color:var(--ice);font-size:16px}
+@keyframes pop{from{transform:translate(-50%,0);opacity:1}to{transform:translate(-50%,-60px);opacity:0}}
+.round{text-align:center;color:var(--gold);font-weight:700;margin-top:4px}
+.log{min-height:76px;background:rgba(0,0,0,.25);border-radius:12px;padding:10px;font-size:13px;line-height:1.55;margin-top:8px}
+.result{text-align:center;font-size:22px;font-weight:800;margin:12px 0;color:var(--gold)}
+.btns{display:grid;gap:8px;margin-top:10px}
+button.btn{padding:14px;border:0;border-radius:12px;font:inherit;font-weight:700;font-size:16px;cursor:pointer;
+background:var(--gold);color:#2a2000}
+button.btn.alt{background:rgba(255,255,255,.1);color:var(--snow)}
+@media(prefers-reduced-motion:reduce){.snow{display:none}.hero,.pop{transition:none;animation:none}}
+</style>
+</head>
+<body>
+<div class="snow" id="snow"></div>
+<main>
+  <section id="pick">
+    <h1>🎄 Дуэль бойцов</h1>
+    <p class="sub">Выбери бойца и сразись с ботом</p>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <section id="fight" class="hide">
+    <div class="arena">
+      <div class="f" id="pBox"></div>
+      <div class="f" id="eBox"></div>
+    </div>
+    <div class="stage">
+      <div class="hero" id="pHero"></div>
+      <div class="hero flip" id="eHero"></div>
+    </div>
+    <div class="round" id="round"></div>
+    <div class="log" id="log"></div>
+    <div class="result hide" id="result"></div>
+    <div class="btns hide" id="btns">
+      <button class="btn" id="again">⚔️ Реванш</button>
+      <button class="btn alt" id="menu">🔄 Другой боец</button>
+    </div>
+  </section>
+</main>
+
+<script>
+const tg = window.Telegram && Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+
+const ATTACK_COST = 8, REGEN = 5, MAX_ROUNDS = 40, STEP = 1300;
+const CHARS = {
+  knight: {name:"Снежный Рыцарь", face:"🛡️", hp:120, strength:14, speed:0.8, stamina:100},
+  archer: {name:"Ледяная Лучница", face:"🏹", hp:80, strength:12, speed:1.5, stamina:70}
+};
+
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const rnd = (a,b) => a + Math.random()*(b-a);
+
+// снег
+for (let i=0;i<28;i++){
+  const s=document.createElement('i'); s.textContent='❄';
+  s.style.left=Math.random()*100+'%';
+  s.style.fontSize=(8+Math.random()*12)+'px';
+  s.style.animationDuration=(6+Math.random()*8)+'s';
+  s.style.animationDelay=(-Math.random()*10)+'s';
+  $('snow').appendChild(s);
+}
+
+// меню выбора
+for (const [key,c] of Object.entries(CHARS)) {
+  const b=document.createElement('button'); b.className='card';
+  b.innerHTML=`<span class="face">${c.face}</span><span><b>${c.name}</b>
+  <small>❤️ ${c.hp} · ⚔️ ${c.strength} · ⚡ ${c.speed} · 💨 ${c.stamina}</small></span>`;
+  b.onclick=()=>startFight(key);
+  $('cards').appendChild(b);
+}
+
+let lastKey=null, busy=false;
+
+function make(key, bot){
+  const c=CHARS[key];
+  return {key, face:c.face, name:c.name+(bot?" (бот)":""), hp:c.hp, maxHp:c.hp,
+          st:c.stamina, maxSt:c.stamina, strength:c.strength, speed:c.speed, charge:0};
+}
+
+function box(f){
+  return `<div class="name">${f.face} ${f.name}</div>
+  <div class="num">❤️ <span class="hpn"></span></div><div class="bar hp"><div></div></div>
+  <div class="num">💨 <span class="stn"></span></div><div class="bar st"><div></div></div>`;
+}
+
+function draw(el, f){
+  el.querySelector('.hp>div').style.width = Math.max(0,f.hp)/f.maxHp*100+'%';
+  el.querySelector('.st>div').style.width = f.st/f.maxSt*100+'%';
+  el.querySelector('.hpn').textContent = Math.max(0,f.hp)+'/'+f.maxHp;
+  el.querySelector('.stn').textContent = f.st+'/'+f.maxSt;
+}
+
+function pop(heroEl, text, cls){
+  const p=document.createElement('div'); p.className='pop '+(cls||''); p.textContent=text;
+  heroEl.appendChild(p); setTimeout(()=>p.remove(),900);
+}
+
+async function swing(att, dfn, aEl, dEl, isPlayer){
+  if (att.st < ATTACK_COST) {
+    pop(aEl,'выдохся','miss');
+    return `${att.face} ${att.name} выдохся и пропускает удар 😮‍💨`;
+  }
+  att.st -= ATTACK_COST;
+  const factor = 0.5 + 0.5*att.st/att.maxSt;
+  let dmg = att.strength*factor*rnd(0.85,1.15);
+  const crit = Math.random() < 0.10;
+  if (crit) dmg *= 1.5;
+  dmg = Math.max(1, Math.round(dmg));
+  dfn.hp -= dmg;
+
+  const lunge = isPlayer ? 'lunge-r' : 'lunge-l';
+  aEl.classList.add(lunge);
+  await sleep(180);
+  dEl.classList.add('hit');
+  pop(dEl, (crit?'💥 ':'-')+dmg, crit?'crit':'');
+  await sleep(220);
+  aEl.classList.remove(lunge); dEl.classList.remove('hit');
+  await sleep(120);
+  return `${crit?'💥 КРИТ! ':''}${att.face} ${att.name} бьёт на ${dmg}`;
+}
+
+async function startFight(key){
+  if (busy) return;
+  busy = true; lastKey = key;
+  const keys=Object.keys(CHARS);
+  const p=make(key,false), e=make(keys[Math.floor(Math.random()*keys.length)],true);
+
+  $('pick').classList.add('hide'); $('fight').classList.remove('hide');
+  $('result').classList.add('hide'); $('btns').classList.add('hide');
+  $('pBox').innerHTML=box(p); $('eBox').innerHTML=box(e);
+  $('pHero').textContent=p.face; $('eHero').textContent=e.face;
+  ['pHero','eHero'].forEach(i=>$(i).classList.remove('dead'));
+  draw($('pBox'),p); draw($('eBox'),e);
+  $('log').textContent='Бой начинается...';
+  $('round').textContent='';
+  await sleep(1000);
+
+  const log=[];
+  for (let r=1; r<=MAX_ROUNDS; r++){
+    $('round').textContent='⚔️ Раунд '+r;
+    const order = p.speed>=e.speed ? [[p,e,true],[e,p,false]] : [[e,p,false],[p,e,true]];
+    for (const [att,dfn,isP] of order){
+      att.charge += att.speed;
+      while (att.charge>=1 && dfn.hp>0 && att.hp>0){
+        att.charge -= 1;
+        const line = await swing(att,dfn, isP?$('pHero'):$('eHero'), isP?$('eHero'):$('pHero'), isP);
+        log.push(line);
+        $('log').innerHTML = log.slice(-4).join('<br>');
+        draw($('pBox'),p); draw($('eBox'),e);
+        if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred('light');
+      }
+    }
+    for (const f of [p,e]) f.st=Math.min(f.maxSt,f.st+REGEN);
+    draw($('pBox'),p); draw($('eBox'),e);
+    if (p.hp<=0 || e.hp<=0) break;
+    await sleep(STEP-600>0?STEP-600:200);
+  }
+
+  let res;
+  if (p.hp<=0 && e.hp<=0) res='🤝 Ничья!';
+  else if (e.hp<=0) res='🏆 Ты победил!';
+  else if (p.hp<=0) res='💀 Ты проиграл...';
+  else res = p.hp/p.maxHp > e.hp/e.maxHp ? '🏆 Время вышло: победа по здоровью!' : '💀 Время вышло: бот победил по здоровью...';
+  if (p.hp<=0) $('pHero').classList.add('dead');
+  if (e.hp<=0) $('eHero').classList.add('dead');
+  $('result').textContent=res;
+  $('result').classList.remove('hide'); $('btns').classList.remove('hide');
+  if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred(res.startsWith('🏆')?'success':'warning');
+  busy=false;
+}
+
+$('again').onclick=()=>startFight(lastKey);
+$('menu').onclick=()=>{ $('fight').classList.add('hide'); $('pick').classList.remove('hide'); };
+</script>
+</body>
+</html>
